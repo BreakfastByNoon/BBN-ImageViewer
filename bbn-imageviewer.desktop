@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BBN-ImageViewer
+Comment=A simple, fast image viewer for Linux
+Exec=bbn-imageviewer %f
+Icon=image-x-generic
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;image/bmp;image/webp;image/gif;image/tiff;image/x-icon;image/svg+xml;
