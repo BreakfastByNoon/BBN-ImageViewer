@@ -26,26 +26,26 @@ Part of the **Breakfast By Noon** (BBN) software umbrella.
 
 ## Installation
 
-Requires Python 3 and GTK3/PyGObject. On most Linux desktops these are already present. If not:
+Requires Python 3, GTK3/PyGObject, and pycairo. On most Linux desktops these are already present. If not:
 
 **Debian / Ubuntu / Linux Mint**
 ```bash
-sudo apt install python3-gi gir1.2-gtk-3.0
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0
 ```
 
 **Fedora**
 ```bash
-sudo dnf install python3-gobject gtk3
+sudo dnf install python3-gobject python3-cairo gtk3
 ```
 
 **Arch**
 ```bash
-sudo pacman -S python-gobject gtk3
+sudo pacman -S python-gobject python-cairo gtk3
 ```
 
 **OpenSUSE**
 ```bash
-sudo zypper install python3-gobject gtk3
+sudo zypper install python3-gobject python3-gobject-cairo gtk3
 ```
 
 ### Install (per-user, no root required)
@@ -195,6 +195,7 @@ BBN-ImageViewer has no bundled dependencies. At runtime it requires:
 - **GTK3** — window toolkit (`gtk3` / `libgtk-3`)
 - **PyGObject** — Python GTK bindings (`python3-gi` / `python-gobject`)
 - **GdkPixbuf** — image loading, included with GTK3 (`gir1.2-gdkpixbuf-2.0`)
+- **pycairo** — Python cairo bindings used to draw the image (`python3-gi-cairo` / `python-cairo`)
 
 WebP save support requires the GdkPixbuf WebP saver plugin (`webp` loader is usually present; the saver may need a separate package on some distributions).
 
@@ -204,4 +205,4 @@ WebP save support requires the GdkPixbuf WebP saver plugin (`webp` loader is usu
 
 Copyright © 2026 Ben Brennan. Released under the **MIT License** — see [LICENSE](LICENSE) for the full text.
 
-BBN-ImageViewer is built on GTK3, GdkPixbuf, PyGObject, GLib, and Pango, all of which are licensed under the LGPL v2.1 or later, and on Python, which is licensed under the PSF License. Full attribution and license references for all dependencies are in [CREDITS.md](CREDITS.md).
+BBN-ImageViewer is built on GTK3, GdkPixbuf, PyGObject, GLib, and Pango, all of which are licensed under the LGPL v2.1 or later; on cairo and pycairo, which are dual-licensed under the LGPL v2.1 and MPL 1.1; and on Python, which is licensed under the PSF License. Full attribution and license references for all dependencies are in [CREDITS.md](CREDITS.md).

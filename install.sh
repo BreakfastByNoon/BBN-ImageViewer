@@ -4,7 +4,7 @@
 #
 # Everything here lives under the user's own home directory - no root
 # is needed for the app itself. The only place this script touches sudo
-# is to install the GTK3/PyGObject dependency if it's missing, and even
+# is to install the GTK3/PyGObject/pycairo dependencies if they're missing, and even
 # then only after asking first.
 
 set -euo pipefail
@@ -25,21 +25,21 @@ fi
 echo "Installing $APP_NAME for $USER..."
 echo
 
-# -- 1. Check for GTK3 / PyGObject ------------------------------------------
+# -- 1. Check for GTK3 / PyGObject / pycairo -------------------------------
 
-if python3 -c "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk" 2>/dev/null; then
-    echo "GTK3 / PyGObject already available."
+if python3 -c "import gi, cairo; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk; gi.require_foreign('cairo')" 2>/dev/null; then
+    echo "GTK3 / PyGObject / pycairo already available."
 else
-    echo "GTK3 / PyGObject not found - $APP_NAME needs these to run."
+    echo "GTK3 / PyGObject / pycairo not found - $APP_NAME needs these to run."
 
     if command -v apt-get >/dev/null 2>&1; then
-        INSTALL_CMD="sudo apt-get install -y python3-gi gir1.2-gtk-3.0"
+        INSTALL_CMD="sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-3.0"
     elif command -v dnf >/dev/null 2>&1; then
-        INSTALL_CMD="sudo dnf install -y python3-gobject gtk3"
+        INSTALL_CMD="sudo dnf install -y python3-gobject python3-cairo gtk3"
     elif command -v pacman >/dev/null 2>&1; then
-        INSTALL_CMD="sudo pacman -S --needed python-gobject gtk3"
+        INSTALL_CMD="sudo pacman -S --needed python-gobject python-cairo gtk3"
     elif command -v zypper >/dev/null 2>&1; then
-        INSTALL_CMD="sudo zypper install -y python3-gobject gtk3"
+        INSTALL_CMD="sudo zypper install -y python3-gobject python3-gobject-cairo gtk3"
     else
         INSTALL_CMD=""
     fi
@@ -55,9 +55,10 @@ else
         fi
     else
         echo "Couldn't detect your package manager automatically."
-        echo "Install GTK3 and PyGObject (commonly the 'python3-gi' or"
-        echo "'python-gobject' package, plus the GTK3 typelib/'gtk3'"
-        echo "package) using whatever your distro provides."
+        echo "Install GTK3, PyGObject and pycairo (commonly the 'python3-gi'"
+        echo "or 'python-gobject' package, its cairo support package such as"
+        echo "'python3-gi-cairo', plus the GTK3 typelib/'gtk3' package) using"
+        echo "whatever your distro provides."
     fi
 fi
 

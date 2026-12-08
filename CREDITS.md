@@ -63,11 +63,33 @@ panel's filename labels.
 
 ---
 
+## cairo — GNU Lesser General Public License v2.1 or Mozilla Public License 1.1
+
+**cairo** is the 2D graphics library GTK3 draws with. BBN-ImageViewer uses
+it directly to paint the image, scaling only the visible region on the fly
+so zooming stays fast at any level.
+
+- Project: https://www.cairographics.org
+- License: LGPL-2.1 or MPL-1.1 (your choice) — https://www.cairographics.org/download/
+- Copyright: The cairo authors and contributors
+
+---
+
+## pycairo — GNU Lesser General Public License v2.1 or Mozilla Public License 1.1
+
+**pycairo** provides the Python bindings for cairo.
+
+- Project: https://pycairo.readthedocs.io
+- License: LGPL-2.1-only or MPL-1.1 (your choice) — https://github.com/pygobject/pycairo/blob/main/COPYING
+- Copyright: The pycairo authors and contributors
+
+---
+
 ## Python — Python Software Foundation License v2
 
 **Python 3** is the language BBN-ImageViewer is written in. The standard
 library modules used include `os`, `sys`, `re`, `json`, `shutil`,
-`subprocess`, and `urllib.parse`.
+`subprocess`, `threading`, `queue`, and `urllib.parse`.
 
 - Project: https://www.python.org
 - License: PSF-2.0 — https://docs.python.org/3/license.html
@@ -78,7 +100,8 @@ library modules used include `os`, `sys`, `re`, `json`, `shutil`,
 ## LGPL Compliance Note
 
 GTK3, GdkPixbuf, PyGObject, GLib/GIO, and Pango are all licensed under
-the GNU Lesser General Public License v2.1 or later. BBN-ImageViewer uses
+the GNU Lesser General Public License v2.1 or later, and cairo and pycairo
+are available under the LGPL v2.1 (or alternatively the MPL 1.1). BBN-ImageViewer uses
 these libraries dynamically at runtime and does not incorporate or modify
 their source code. Under the terms of the LGPL, this means:
 
