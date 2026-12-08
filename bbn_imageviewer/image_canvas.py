@@ -357,7 +357,11 @@ class ImageCanvas:
             # size and schedule a proper rebuild for when resizing pauses.
             fx = new_w / self._display_surface.get_width()
             fy = new_h / self._display_surface.get_height()
-            if (fx, fy) != (1.0, 1.0):
+            # Only for modest changes, like the small steps of a drag. A big
+            # enlargement (e.g. the window first appearing, when the existing
+            # surface was built for a 1x1 allocation) would just be a smear
+            # of solid colour, so rebuild properly right away instead.
+            if (fx, fy) != (1.0, 1.0) and max(fx, fy) <= 1.25:
                 self._display_factor = (fx, fy)
                 self._cancel_hq_timer()
                 self._hq_timer = GLib.timeout_add(150, self._on_hq_timer)
