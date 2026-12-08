@@ -35,6 +35,9 @@ class BookmarkPanel:
         self._on_select = on_select
         self._on_changed = on_changed
         self._on_file_dropped = on_file_dropped
+        # path -> (mtime, thumbnail pixbuf), so refresh() doesn't re-decode
+        # every bookmarked image each time one is added or removed.
+        self._thumb_cache = {}
 
         self._build_widget(on_close)
 
@@ -48,7 +51,11 @@ class BookmarkPanel:
         for child in self.list_box.get_children():
             child.destroy()
 
-        for path in self._store.paths():
+        paths = self._store.paths()
+        for path in list(self._thumb_cache):
+            if path not in paths:
+                del self._thumb_cache[path]
+        for path in paths:
             self.list_box.add(self._make_row(path))
 
         self.list_box.show_all()
@@ -151,12 +158,10 @@ class BookmarkPanel:
         content.set_margin_end(6)
 
         image = Gtk.Image()
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                path, BOOKMARK_THUMBNAIL_WIDTH, BOOKMARK_THUMBNAIL_HEIGHT, True
-            )
+        pixbuf = self._thumbnail(path)
+        if pixbuf:
             image.set_from_pixbuf(pixbuf)
-        except Exception:
+        else:
             image.set_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
         image.set_halign(Gtk.Align.CENTER)
         content.pack_start(image, False, False, 0)
@@ -185,6 +190,33 @@ class BookmarkPanel:
 
         row.add(overlay)
         return row
+
+    def _thumbnail(self, path):
+        """Cached thumbnail for `path`, EXIF orientation applied; None if
+        the file is missing or can't be decoded."""
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return None
+        cached = self._thumb_cache.get(path)
+        if cached and cached[0] == mtime:
+            return cached[1]
+        # Orientation may swap width and height, so decode into a square
+        # box first, rotate, then fit the result to the thumbnail size.
+        box = max(BOOKMARK_THUMBNAIL_WIDTH, BOOKMARK_THUMBNAIL_HEIGHT)
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, box, box, True)
+        except Exception:
+            return None
+        pixbuf = pixbuf.apply_embedded_orientation() or pixbuf
+        w, h = pixbuf.get_width(), pixbuf.get_height()
+        fit = min(BOOKMARK_THUMBNAIL_WIDTH / w, BOOKMARK_THUMBNAIL_HEIGHT / h, 1.0)
+        if fit < 1.0:
+            pixbuf = pixbuf.scale_simple(
+                max(1, int(w * fit)), max(1, int(h * fit)), GdkPixbuf.InterpType.BILINEAR
+            )
+        self._thumb_cache[path] = (mtime, pixbuf)
+        return pixbuf
 
     # -- signal handlers ---------------------------------------------------
 

@@ -16,6 +16,7 @@ from .constants import (
     BOOKMARK_DEFAULT_WIDTH, BOOKMARK_MIN_WIDTH,
 )
 from .image_canvas import ImageCanvas
+from .image_loader import ImagePreloader
 from .file_actions import FileActions
 from .folder_nav import list_images_in_folder
 from .bookmark_store import BookmarkStore
@@ -37,6 +38,12 @@ class ImageViewerWindow(Gtk.Window):
         )
         self.folder_files = []
         self.folder_index = -1
+        self.preloader = ImagePreloader()
+        # Arrow-key presses only move folder_index; the actual load happens
+        # in an idle callback, so holding an arrow key skips straight past
+        # images instead of decoding every one of them in turn.
+        self._pending_nav = None
+        self._settings_save_timer = None
 
         # In-code defaults for every persisted toggle. These are
         # overwritten by settings.apply() below before the menu bar is
@@ -89,7 +96,7 @@ class ImageViewerWindow(Gtk.Window):
 
         self.connect("key-press-event", self._on_key_press)
         self.connect("set-focus", self._on_focus_widget_changed)
-        self.connect("destroy", lambda *_: Gtk.main_quit())
+        self.connect("destroy", self._on_destroy)
 
         if initial_path and os.path.isfile(initial_path):
             self._load_path(initial_path)
@@ -175,7 +182,21 @@ class ImageViewerWindow(Gtk.Window):
         if new_width == self.bookmarks_width:
             return  # nothing changed — no need to write to disk
         self.bookmarks_width = new_width
+        # This fires for every pixel of a drag, so write once it settles.
+        if self._settings_save_timer is not None:
+            GLib.source_remove(self._settings_save_timer)
+        self._settings_save_timer = GLib.timeout_add(500, self._on_settings_save_timer)
+
+    def _on_settings_save_timer(self):
+        self._settings_save_timer = None
         settings.save(self)
+        return False
+
+    def _on_destroy(self, *_):
+        if self._settings_save_timer is not None:  # flush a pending save
+            GLib.source_remove(self._settings_save_timer)
+            self._on_settings_save_timer()
+        Gtk.main_quit()
 
     def _on_close_bookmarks(self):
         """Called by the × button inside the bookmark panel."""
@@ -206,8 +227,13 @@ class ImageViewerWindow(Gtk.Window):
                 or widget.is_ancestor(self.bookmark_panel.widget))
 
     def _load_path(self, path, preserve_zoom_if_same_size=False, rescan_folder=True):
+        self._cancel_pending_nav()
         try:
-            self.canvas.load(path, preserve_zoom_if_same_size=preserve_zoom_if_same_size)
+            self.canvas.load(
+                path,
+                preserve_zoom_if_same_size=preserve_zoom_if_same_size,
+                pixbuf=self.preloader.take(path),
+            )
         except GLib.Error as e:
             self._show_error(f"Couldn't open this file:\n{e.message}")
             return
@@ -216,6 +242,20 @@ class ImageViewerWindow(Gtk.Window):
         self._update_context_menu_items_visibility()
         if rescan_folder:
             self._refresh_folder_listing(path)
+        self._prefetch_neighbours()
+
+    def _prefetch_neighbours(self):
+        """Start decoding the images either side of the current one."""
+        files, i = self.folder_files, self.folder_index
+        if not files or i < 0:
+            self.preloader.clear()
+            return
+        if self.loop_navigation:
+            neighbours = [files[(i + 1) % len(files)], files[(i - 1) % len(files)]]
+        else:
+            neighbours = [files[i + 1] if i + 1 < len(files) else None,
+                          files[i - 1] if i > 0 else None]
+        self.preloader.prefetch([p for p in neighbours if p != files[i]])
 
     def _update_context_menu_items_visibility(self):
         """Hide (not just grey out) menu items that need an open image,
@@ -251,6 +291,7 @@ class ImageViewerWindow(Gtk.Window):
 
     def on_toggle_loop_navigation(self, check_item):
         self.loop_navigation = check_item.get_active()
+        self._prefetch_neighbours()
         settings.save(self)
 
     def on_toggle_delete_permanently(self, check_item):
@@ -282,6 +323,7 @@ class ImageViewerWindow(Gtk.Window):
     def _resort_current_folder(self):
         if self.canvas.current_path:
             self._refresh_folder_listing(self.canvas.current_path)
+            self._prefetch_neighbours()
 
     # -- folder navigation ---------------------------------------------
 
@@ -302,10 +344,23 @@ class ImageViewerWindow(Gtk.Window):
         if new_index == self.folder_index:
             return  # already at the end, nothing to do
         self.folder_index = new_index
+        if self._pending_nav is None:
+            # Idle priority runs after any queued key-repeat events, so a
+            # held arrow key just keeps moving folder_index until we load.
+            self._pending_nav = GLib.idle_add(self._load_pending_nav)
+
+    def _load_pending_nav(self):
+        self._pending_nav = None
         next_path = self.folder_files[self.folder_index]
         # rescan_folder=False: we already have the listing, no need to
         # re-scan disk on every arrow press.
         self._load_path(next_path, preserve_zoom_if_same_size=True, rescan_folder=False)
+        return False
+
+    def _cancel_pending_nav(self):
+        if self._pending_nav is not None:
+            GLib.source_remove(self._pending_nav)
+            self._pending_nav = None
 
     def _update_status(self, zoom_percent):
         self.status_bar.pop(self.status_context)
@@ -316,7 +371,11 @@ class ImageViewerWindow(Gtk.Window):
         h = self.canvas.original_pixbuf.get_height()
         name = os.path.basename(self.canvas.current_path)
         zp = zoom_percent if zoom_percent is not None else self.canvas.current_zoom_percent()
-        self.status_bar.push(self.status_context, f"{name}   {w}x{h}px   {zp}%")
+        try:
+            size = "   " + GLib.format_size(os.path.getsize(self.canvas.current_path))
+        except OSError:
+            size = ""  # file moved/deleted since it was opened
+        self.status_bar.push(self.status_context, f"{name}   {w}x{h}px{size}   {zp}%")
 
     def _show_error(self, message):
         dialog = Gtk.MessageDialog(
@@ -448,7 +507,7 @@ class ImageViewerWindow(Gtk.Window):
             settings.save(self)
 
     def on_quit(self, _widget):
-        Gtk.main_quit()
+        self.destroy()  # goes through _on_destroy, so pending saves are flushed
 
     # -- drag-and-drop handlers ----------------------------------------
 
@@ -524,6 +583,7 @@ class ImageViewerWindow(Gtk.Window):
         else:
             self.folder_files = []
             self.folder_index = -1
+            self.preloader.clear()
             self.canvas.clear()
             self.set_title(APP_NAME)
             self._update_status(None)

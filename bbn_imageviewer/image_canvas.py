@@ -5,14 +5,16 @@ transform (applied at render time and cached, never touching the
 original pixbuf or the file on disk).
 """
 
+import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Gdk, GdkPixbuf
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
 from .constants import ROTATION_ENUM_BY_DEGREES
 from .zoom import ZoomController
 from .file_actions import FileActions
+from .image_loader import load_pixbuf
 
 
 class ImageCanvas:
@@ -38,6 +40,20 @@ class ImageCanvas:
         self._transformed_cache = None
         self._transform_dirty = True
 
+        # What the draw handler paints. Zoomed out (scale <= 1), this is a
+        # pre-shrunk copy drawn 1:1 - never bigger than the original. Zoomed
+        # in, it's the full-resolution image and cairo scales it on the fly,
+        # computing only the pixels actually on screen. Either way, no
+        # zoom level ever allocates an enlarged copy of the whole image.
+        self._display_surface = None
+        self._display_key = None     # (source pixbuf, scaled size) it was built for
+        self._display_factor = (1.0, 1.0)  # extra (x, y) scale applied when drawing it
+        self._display_w = 0
+        self._display_h = 0
+        # While the window is being resized, we stretch the existing surface
+        # (cheap) and only rebuild it properly once resizing pauses.
+        self._hq_timer = None
+
         # Click-drag panning state. No explicit "only when zoomed in" check
         # is needed anywhere below: when the image fits entirely within the
         # viewport, the scrollbar adjustments have zero scrollable range,
@@ -48,7 +64,8 @@ class ImageCanvas:
         self._drag_start_hadj = 0
         self._drag_start_vadj = 0
 
-        self.image_widget = Gtk.Image()
+        self.image_widget = Gtk.DrawingArea()
+        self.image_widget.connect("draw", self._on_draw)
         self.scrolled_window = Gtk.ScrolledWindow()
         self.scrolled_window.set_can_focus(True)  # allows click to return focus from bookmarks
         self.scrolled_window.add_with_viewport(self.image_widget)
@@ -75,9 +92,11 @@ class ImageCanvas:
 
     # -- loading ---------------------------------------------------
 
-    def load(self, path, preserve_zoom_if_same_size=False):
+    def load(self, path, preserve_zoom_if_same_size=False, pixbuf=None):
+        """Show `path`. Pass `pixbuf` if it's already been decoded (e.g.
+        by the preloader) to skip decoding it again."""
         old_pixbuf = self.original_pixbuf
-        new_pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+        new_pixbuf = pixbuf if pixbuf is not None else load_pixbuf(path)
 
         same_resolution = (
             preserve_zoom_if_same_size
@@ -111,8 +130,12 @@ class ImageCanvas:
         self.flip_vertical = False
         self._transformed_cache = None
         self._transform_dirty = True
+        self._display_surface = None
+        self._display_key = None
+        self._cancel_hq_timer()
         self.zoom.reset_to_fit()
-        self.image_widget.clear()
+        self.image_widget.set_size_request(-1, -1)
+        self.image_widget.queue_draw()
 
     # -- zoom control ------------------------------------------------
 
@@ -262,7 +285,7 @@ class ImageCanvas:
     def _on_size_allocate(self, _widget, _allocation):
         # Only auto-refit while the user hasn't manually zoomed.
         if self.original_pixbuf and self.zoom.fit_mode:
-            self._render()
+            self._render(quick=True)
 
     def _fit_scale(self):
         display_pixbuf = self._ensure_transformed_pixbuf()
@@ -280,7 +303,7 @@ class ImageCanvas:
             return self._fit_scale()
         return self.zoom.manual_level
 
-    def _render(self):
+    def _render(self, quick=False):
         display_pixbuf = self._ensure_transformed_pixbuf()
         if not display_pixbuf:
             return
@@ -310,10 +333,11 @@ class ImageCanvas:
         img_h = display_pixbuf.get_height()
         new_w = max(1, int(img_w * scale))
         new_h = max(1, int(img_h * scale))
-        scaled = display_pixbuf.scale_simple(
-            new_w, new_h, GdkPixbuf.InterpType.BILINEAR
-        )
-        self.image_widget.set_from_pixbuf(scaled)
+        self._update_display_surface(display_pixbuf, scale, new_w, new_h, quick)
+        self._display_w = new_w
+        self._display_h = new_h
+        self.image_widget.set_size_request(new_w, new_h)
+        self.image_widget.queue_draw()
 
         # Sync the adjustment bounds to the new size immediately, rather
         # than waiting on GTK's own (asynchronous) size-allocate cycle,
@@ -326,3 +350,59 @@ class ImageCanvas:
 
         if self.on_zoom_changed:
             self.on_zoom_changed(round(scale * 100))
+
+    def _update_display_surface(self, display_pixbuf, scale, new_w, new_h, quick=False):
+        if quick and self._display_key and self._display_key[0] is display_pixbuf:
+            # Resizing: stretch whatever surface we already have to the new
+            # size and schedule a proper rebuild for when resizing pauses.
+            fx = new_w / self._display_surface.get_width()
+            fy = new_h / self._display_surface.get_height()
+            if (fx, fy) != (1.0, 1.0):
+                self._display_factor = (fx, fy)
+                self._cancel_hq_timer()
+                self._hq_timer = GLib.timeout_add(150, self._on_hq_timer)
+                return
+        if scale < 1.0:
+            key = (display_pixbuf, new_w, new_h)
+            if key != self._display_key:
+                scaled = display_pixbuf.scale_simple(
+                    new_w, new_h, GdkPixbuf.InterpType.BILINEAR
+                )
+                self._display_surface = Gdk.cairo_surface_create_from_pixbuf(scaled, 1, None)
+                self._display_key = key
+            self._display_factor = (1.0, 1.0)
+        else:
+            key = (display_pixbuf, None, None)
+            if key != self._display_key:
+                self._display_surface = Gdk.cairo_surface_create_from_pixbuf(display_pixbuf, 1, None)
+                self._display_key = key
+            self._display_factor = (scale, scale)
+
+    def _on_hq_timer(self):
+        self._hq_timer = None
+        if self.original_pixbuf:
+            self._render()
+        return False
+
+    def _cancel_hq_timer(self):
+        if self._hq_timer is not None:
+            GLib.source_remove(self._hq_timer)
+            self._hq_timer = None
+
+    def _on_draw(self, widget, cr):
+        if not self.original_pixbuf or self._display_surface is None:
+            return False
+        # The viewport stretches us to fill it when the image is smaller
+        # than the window, so center the image within our allocation.
+        off_x = max(0, (widget.get_allocated_width() - self._display_w) // 2)
+        off_y = max(0, (widget.get_allocated_height() - self._display_h) // 2)
+        cr.translate(off_x, off_y)
+        cr.rectangle(0, 0, self._display_w, self._display_h)
+        cr.clip()
+        cr.scale(*self._display_factor)
+        cr.set_source_surface(self._display_surface, 0, 0)
+        pattern = cr.get_source()
+        pattern.set_filter(cairo.FILTER_BILINEAR)
+        pattern.set_extend(cairo.EXTEND_PAD)  # no faded edge at high zoom
+        cr.paint()
+        return False

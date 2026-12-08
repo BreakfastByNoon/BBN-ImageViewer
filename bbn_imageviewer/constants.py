@@ -9,7 +9,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
 
 APP_NAME = "BBN-ImageViewer"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 APP_AUTHOR = "Ben Brennan"
 APP_COPYRIGHT = "Copyright \u00a9 2026 Ben Brennan"
 APP_COMMENTS = "A simple, fast image viewer for Linux."

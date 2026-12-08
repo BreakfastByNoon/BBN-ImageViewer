@@ -8,9 +8,12 @@ Part of the **Breakfast By Noon** (BBN) software umbrella.
 ## Features
 
 - **Broad format support** — JPG, PNG, BMP, WebP, GIF, TIFF, ICO, SVG, PNM, XPM, and anything else your system's GdkPixbuf loaders handle
-- **Folder navigation** — step through all images in the same folder with the Left/Right arrow keys or the toolbar buttons; optionally loop back around when you reach either end
+- **Folder navigation** — step through all images in the same folder with the Left/Right arrow keys or the toolbar buttons; optionally loop back around when you reach either end; neighbouring images are preloaded in the background, and holding an arrow key skips ahead without decoding every image in between
+- **Status bar** — shows the file name, resolution, file size, and current zoom level
 - **Fit-to-window zoom** — opens every image scaled to fit the window; manually zoom in/out with the scroll wheel, Ctrl+/Ctrl−, or the toolbar buttons
+- **Fast at any zoom level** — only the visible part of the image is drawn, so zooming in stays smooth and memory use stays flat even at 2000%
 - **Zoom-centered panning** — zooming always keeps the current center of the viewport in place; drag-to-pan with the left mouse button, or nudge with Ctrl+Arrow
+- **Automatic photo orientation** — photos from phones and cameras are shown upright according to their EXIF orientation tag
 - **Non-destructive rotate & flip** — rotate 90° clockwise/counterclockwise and flip horizontally or vertically; transforms are in-memory only and applied to the file only when you explicitly Save As
 - **Save As with format conversion** — save the current image (with any transforms baked in) to a new file; the format is inferred from the extension you type
 - **Bookmarks sidebar** — pin images from any folder for quick access; resize by dragging the divider; dock on the left or right; drag images from Nemo (or any file manager) directly onto the panel to add them
