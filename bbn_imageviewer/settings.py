@@ -46,6 +46,7 @@ def save(window):
         data["sort_mode"] = window.sort_mode
         data["sort_reverse"] = window.sort_reverse
         data["loop_navigation"] = window.loop_navigation
+        data["match_zoom_across_sizes"] = window.match_zoom_across_sizes
         data["delete_permanently"] = window.delete_permanently
         data["show_bookmarks"] = window.show_bookmarks
         data["bookmarks_side"] = window.bookmarks_side
@@ -80,6 +81,8 @@ def apply(window, data):
         window.sort_reverse = bool(data["sort_reverse"])
     if "loop_navigation" in data:
         window.loop_navigation = bool(data["loop_navigation"])
+    if "match_zoom_across_sizes" in data:
+        window.match_zoom_across_sizes = bool(data["match_zoom_across_sizes"])
     if "delete_permanently" in data:
         window.delete_permanently = bool(data["delete_permanently"])
     if "show_bookmarks" in data:

@@ -21,6 +21,10 @@ class ZoomController:
         self.fit_mode = False
         self.manual_level = max(self.manual_level / ZOOM_STEP, ZOOM_MIN)
 
+    def set_level(self, level):
+        self.fit_mode = False
+        self.manual_level = max(ZOOM_MIN, min(level, ZOOM_MAX))
+
     def reset_to_fit(self):
         self.fit_mode = True
         self.manual_level = 1.0

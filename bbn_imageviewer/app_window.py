@@ -51,6 +51,7 @@ class ImageViewerWindow(Gtk.Window):
         self.sort_mode = "name"
         self.sort_reverse = False
         self.loop_navigation = False
+        self.match_zoom_across_sizes = False
         self.delete_permanently = False
         self.persist_settings = True
         self.show_bookmarks = False
@@ -233,6 +234,7 @@ class ImageViewerWindow(Gtk.Window):
                 path,
                 preserve_zoom_if_same_size=preserve_zoom_if_same_size,
                 pixbuf=self.preloader.take(path),
+                match_view_across_sizes=self.match_zoom_across_sizes,
             )
         except GLib.Error as e:
             self._show_error(f"Couldn't open this file:\n{e.message}")
@@ -292,6 +294,10 @@ class ImageViewerWindow(Gtk.Window):
     def on_toggle_loop_navigation(self, check_item):
         self.loop_navigation = check_item.get_active()
         self._prefetch_neighbours()
+        settings.save(self)
+
+    def on_toggle_match_zoom(self, check_item):
+        self.match_zoom_across_sizes = check_item.get_active()
         settings.save(self)
 
     def on_toggle_delete_permanently(self, check_item):

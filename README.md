@@ -145,6 +145,7 @@ All transforms are non-destructive — the original file on disk is never modifi
 - **Sort By** — sort folder images by Name, Date Modified, Size, or Type
 - **Reverse Order** — reverse the current sort direction
 - **Loop Navigation** — when off (default), navigation stops at the first/last image; when on, it wraps around
+- **Keep Zoom Across Resolutions** — when off (default), your zoom carries over to the next image only if it has the same resolution; when on, an image of a different resolution is zoomed to show exactly the same view, so you can flip between two versions of the same picture (e.g. an original and an upscale) and compare them directly
 - **Show Bookmarks** — toggle the bookmarks sidebar
 - **Bookmarks on Left** — dock the sidebar on the left instead of the right
 

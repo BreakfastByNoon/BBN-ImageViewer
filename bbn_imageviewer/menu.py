@@ -134,6 +134,17 @@ def build_view_menu(window):
     loop_item.connect("toggled", window.on_toggle_loop_navigation)
     view_menu.append(loop_item)
 
+    match_zoom_item = Gtk.CheckMenuItem(label="Keep Zoom Across Resolutions")
+    match_zoom_item.set_active(window.match_zoom_across_sizes)
+    match_zoom_item.set_tooltip_text(
+        "When off (default), zoom is kept only when the next image has the "
+        "same resolution. When on, an image of a different resolution is "
+        "zoomed to show the same view, so two versions of the same picture "
+        "line up exactly - handy for spotting upscales."
+    )
+    match_zoom_item.connect("toggled", window.on_toggle_match_zoom)
+    view_menu.append(match_zoom_item)
+
     view_menu.append(Gtk.SeparatorMenuItem())
 
     bookmarks_item = Gtk.CheckMenuItem(label="Show Bookmarks")

@@ -92,10 +92,20 @@ class ImageCanvas:
 
     # -- loading ---------------------------------------------------
 
-    def load(self, path, preserve_zoom_if_same_size=False, pixbuf=None):
+    def load(self, path, preserve_zoom_if_same_size=False, pixbuf=None,
+             match_view_across_sizes=False):
         """Show `path`. Pass `pixbuf` if it's already been decoded (e.g.
-        by the preloader) to skip decoding it again."""
+        by the preloader) to skip decoding it again.
+
+        With preserve_zoom_if_same_size, a same-resolution image keeps the
+        current zoom. Adding match_view_across_sizes extends that to images
+        of other resolutions: the new image is zoomed so it appears at the
+        same on-screen size as the old one, so two versions of the same
+        picture line up exactly when flipping between them."""
         old_pixbuf = self.original_pixbuf
+        # What's on screen now (rotation/flip included) - read before the
+        # transform state is reset for the new image below.
+        old_shown = self._ensure_transformed_pixbuf()
         new_pixbuf = pixbuf if pixbuf is not None else load_pixbuf(path)
 
         same_resolution = (
@@ -114,7 +124,13 @@ class ImageCanvas:
         self.flip_vertical = False
         self._transform_dirty = True
 
-        if not same_resolution:
+        if same_resolution:
+            pass
+        elif (preserve_zoom_if_same_size and match_view_across_sizes
+                and old_shown is not None and not self.zoom.fit_mode):
+            old_width_on_screen = old_shown.get_width() * self.zoom.manual_level
+            self.zoom.set_level(old_width_on_screen / new_pixbuf.get_width())
+        else:
             self.zoom.reset_to_fit()
         # else: leave zoom state exactly as it was (same fit_mode/manual_level)
 
